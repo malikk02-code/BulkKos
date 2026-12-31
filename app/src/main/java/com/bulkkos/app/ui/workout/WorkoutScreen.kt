@@ -7,9 +7,10 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -47,11 +48,10 @@ fun WorkoutScreen(
 ) {
     val context = LocalContext.current
     val todayIso = remember { LocalDate.now().toString() }
-    val todayDayName = remember { LocalDate.now().dayOfWeek.name }
     val workoutDays = remember(profile.workoutDaysJson) {
         OverloadEngine.parseWorkoutDays(profile.workoutDaysJson)
     }
-    val isWorkoutDay = todayDayName in workoutDays
+    val isWorkoutDay = LocalDate.now().dayOfWeek.name in workoutDays
 
     val todaySession = remember(sessions, todayIso) {
         sessions.firstOrNull { it.dateIso == todayIso }
@@ -60,7 +60,12 @@ fun WorkoutScreen(
         if (todaySession == null) emptyList() else allSetLogs.filter { it.sessionId == todaySession.id }
     }
 
-    // Rest timer state
+    // Default expanded exercise: first unfinished exercise (focus 1 at a time!)
+    var expandedExerciseId by remember(exercises) {
+        mutableStateOf(exercises.firstOrNull()?.id)
+    }
+
+    // Rest timer state (only prominent when running!)
     var restRemaining by remember { mutableIntStateOf(0) }
     var restRunning by remember { mutableStateOf(false) }
 
@@ -69,9 +74,7 @@ fun WorkoutScreen(
     var plankRemaining by remember { mutableIntStateOf(0) }
     var plankRunning by remember { mutableStateOf(false) }
 
-    // Active workout duration counter
-    var sessionStartMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-
+    val sessionStartMillis = remember { System.currentTimeMillis() }
     var showEditDaysDialog by remember { mutableStateOf(false) }
     var showAddExerciseDialog by remember { mutableStateOf(false) }
 
@@ -97,170 +100,83 @@ fun WorkoutScreen(
         }
     }
 
+    val doneExercises = exercises.count { ex ->
+        todaySets.count { it.exerciseId == ex.id && it.completed } >= ex.targetSets
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Header + Schedule Status Banner
+        // Clean Compact Header
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Latihan Kosan",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
-                        onClick = { showEditDaysDialog = true },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text("Jadwal", fontSize = 12.sp)
-                    }
-                    FilledTonalButton(
-                        onClick = { showAddExerciseDialog = true },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("Gerakan", fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-
-        item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isWorkoutDay) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (isWorkoutDay) Icons.Default.FitnessCenter else Icons.Default.SelfImprovement,
-                        contentDescription = null,
-                        tint = if (isWorkoutDay) MaterialTheme.colorScheme.onPrimaryContainer else AmberAccent,
-                        modifier = Modifier.size(28.dp)
+                Column {
+                    Text(
+                        text = if (isWorkoutDay) "Hari Latihan" else "Hari Istirahat",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isWorkoutDay) MaterialTheme.colorScheme.primary else AmberAccent
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = if (isWorkoutDay) "HARI LATIHAN! (~25 Menit)" else "HARI ISTIRAHAT (Rest Day)",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        Text(
-                            text = if (isWorkoutDay) "Centang tiap set selesai — Rest Timer otomatis jalan! Tanpa latihan, kalori cuma jadi lemak."
-                            else "Fokus penuhi target kalori & tidur 7–9 jam hari ini. Kamu tetap bisa latihan di bawah jika mau tukar hari.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                    Text(
+                        text = "$doneExercises / ${exercises.size} gerakan selesai • Rest ${defaultRestSeconds}d",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(onClick = { showEditDaysDialog = true }) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = "Atur jadwal")
+                    }
+                    IconButton(onClick = { showAddExerciseDialog = true }) {
+                        Icon(Icons.Default.Add, contentDescription = "Tambah gerakan")
                     }
                 }
             }
         }
 
-        // Rest Timer & Plank Timer Bar
-        item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+        // Active Rest Timer Banner (only shows when resting!)
+        if (restRunning) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = AmberAccent.copy(alpha = 0.2f))
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Rest Timer Otomatis", fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.Timer, contentDescription = null, tint = AmberAccent)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Istirahat", fontWeight = FontWeight.Bold)
                         }
                         Text(
-                            text = if (restRemaining > 0) formatSeconds(restRemaining) else "${defaultRestSeconds} dtk",
+                            text = formatSeconds(restRemaining),
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 18.sp,
-                            color = if (restRunning) AmberAccent else MaterialTheme.colorScheme.primary
+                            color = AmberAccent
                         )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(60, 90, 120).forEach { sec ->
-                            FilterChip(
-                                selected = defaultRestSeconds == sec,
-                                onClick = { viewModel.setRestSeconds(sec) },
-                                label = { Text("${sec}d") }
-                            )
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        if (restRunning) {
-                            OutlinedButton(onClick = { restRunning = false; restRemaining = 0 }) {
-                                Text("Stop", fontSize = 12.sp)
-                            }
-                        } else {
-                            FilledTonalButton(onClick = { restRemaining = defaultRestSeconds; restRunning = true }) {
-                                Text("Mulai", fontSize = 12.sp)
-                            }
-                        }
-                    }
-
-                    HorizontalDivider()
-
-                    // Dedicated Plank Countdown Timer
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Timer Khusus Plank", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(
-                                text = if (plankRunning) "Tahan! Sisa ${plankRemaining} detik" else "Target: $plankTargetSec detik",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (plankRunning) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { plankTargetSec = (plankTargetSec - 5).coerceAtLeast(15) }) {
-                                Icon(Icons.Default.Remove, contentDescription = "Kurangi plank", modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(onClick = { plankTargetSec = (plankTargetSec + 5).coerceAtMost(120) }) {
-                                Icon(Icons.Default.Add, contentDescription = "Tambah plank", modifier = Modifier.size(18.dp))
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    if (plankRunning) {
-                                        plankRunning = false
-                                        plankRemaining = 0
-                                    } else {
-                                        plankRemaining = plankTargetSec
-                                        plankRunning = true
-                                    }
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                            ) {
-                                Text(if (plankRunning) "Stop" else "Start Plank", fontSize = 12.sp)
-                            }
+                        TextButton(onClick = { restRunning = false; restRemaining = 0 }) {
+                            Text("Lewati")
                         }
                     }
                 }
             }
         }
 
-        // Exercises List with Progression Ladder + Set Checklists + Overload Detection
-        items(exercises, key = { it.id }) { exercise ->
+        // Accordion Exercises (1 expanded at a time = super clean!)
+        itemsIndexed(exercises, key = { _, ex -> ex.id }) { index, exercise ->
+            val isExpanded = expandedExerciseId == exercise.id
+            val exerciseTodaySets = todaySets.filter { it.exerciseId == exercise.id && it.completed }
             val previousSessionSets = remember(sessions, allSetLogs, exercise.id, todayIso) {
                 val prevSessions = sessions.filter { it.dateIso < todayIso }.sortedByDescending { it.dateIso }
                 val latestPrevSession = prevSessions.firstOrNull { sess ->
@@ -272,21 +188,34 @@ fun WorkoutScreen(
                 } else emptyList()
             }
 
-            val exerciseTodaySets = todaySets.filter { it.exerciseId == exercise.id && it.completed }
-
-            ExerciseWorkoutCard(
+            AccordionExerciseCard(
+                orderNumber = index + 1,
                 exercise = exercise,
+                isExpanded = isExpanded,
+                onToggleExpand = {
+                    expandedExerciseId = if (isExpanded) null else exercise.id
+                },
                 previousSets = previousSessionSets,
                 todaySets = exerciseTodaySets,
-                onSelectLevel = { newIdx, newLabel ->
-                    viewModel.saveExercise(exercise.copy(levelIndex = newIdx, levelLabel = newLabel))
+                plankTargetSec = plankTargetSec,
+                plankRemaining = plankRemaining,
+                plankRunning = plankRunning,
+                onPlankTargetChange = { plankTargetSec = it },
+                onTogglePlankTimer = {
+                    if (plankRunning) {
+                        plankRunning = false
+                        plankRemaining = 0
+                    } else {
+                        plankRemaining = plankTargetSec
+                        plankRunning = true
+                    }
                 },
-                onUpdateLoadKg = { newLoad ->
-                    viewModel.saveExercise(exercise.copy(loadKg = newLoad))
+                onSelectLevel = { idx, lbl ->
+                    viewModel.saveExercise(exercise.copy(levelIndex = idx, levelLabel = lbl))
                 },
-                onToggleSet = { setNumber, actualValue, completed ->
-                    viewModel.toggleWorkoutSet(exercise, setNumber, actualValue, exercise.loadKg, completed)
-                    if (completed) {
+                onToggleSet = { setNum, valInt, checked ->
+                    viewModel.toggleWorkoutSet(exercise, setNum, valInt, exercise.loadKg, checked)
+                    if (checked) {
                         restRemaining = defaultRestSeconds
                         restRunning = true
                     }
@@ -296,7 +225,24 @@ fun WorkoutScreen(
             )
         }
 
-        // Finish Session CTA
+        // Compact Rest Duration Chips + Finish Button
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Rest:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                listOf(60, 90, 120).forEach { sec ->
+                    FilterChip(
+                        selected = defaultRestSeconds == sec,
+                        onClick = { viewModel.setRestSeconds(sec) },
+                        label = { Text("${sec}d", fontSize = 12.sp) }
+                    )
+                }
+            }
+        }
+
         item {
             val completedCount = todaySets.count { it.completed }
             Button(
@@ -307,14 +253,12 @@ fun WorkoutScreen(
                 enabled = completedCount > 0,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .height(50.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Icon(Icons.Default.EmojiEvents, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (todaySession?.completed == true) "Sesi Hari Ini Tersimpan ($completedCount set)"
-                    else "Selesaikan Sesi Latihan ($completedCount set selesai)",
+                    text = if (todaySession?.completed == true) "Sesi Tersimpan ($completedCount set)"
+                    else "Selesai Latihan ($completedCount set)",
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -346,175 +290,201 @@ fun WorkoutScreen(
 }
 
 @Composable
-private fun ExerciseWorkoutCard(
+private fun AccordionExerciseCard(
+    orderNumber: Int,
     exercise: WorkoutExerciseEntity,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
     previousSets: List<WorkoutSetLogEntity>,
     todaySets: List<WorkoutSetLogEntity>,
+    plankTargetSec: Int,
+    plankRemaining: Int,
+    plankRunning: Boolean,
+    onPlankTargetChange: (Int) -> Unit,
+    onTogglePlankTimer: () -> Unit,
     onSelectLevel: (Int, String) -> Unit,
-    onUpdateLoadKg: (Double) -> Unit,
     onToggleSet: (Int, Int, Boolean) -> Unit,
     onUpgradeTarget: () -> Unit,
     onLevelUp: () -> Unit
 ) {
     val levels = remember(exercise.levelsJson) { OverloadEngine.parseLevels(exercise.levelsJson) }
-    val muscles = remember(exercise.targetMusclesJson) { OverloadEngine.parseMuscles(exercise.targetMusclesJson) }
-    val prevHint = remember(previousSets, exercise) { OverloadEngine.formatPreviousSessionHint(previousSets, exercise) }
     val overloadAdvice = remember(exercise, todaySets) { OverloadEngine.evaluateOverload(exercise, todaySets) }
     val unit = if (exercise.metricType == "duration_seconds") "dtk" else "rep"
+    val stepDelta = if (exercise.metricType == "duration_seconds") 5 else 1
+    val allDone = todaySets.size >= exercise.targetSets
 
-    var levelExpanded by remember { mutableStateOf(false) }
-    var loadText by remember(exercise.loadKg) { mutableStateOf(if (exercise.loadKg > 0) exercise.loadKg.toString() else "") }
+    var levelMenuOpen by remember { mutableStateOf(false) }
 
-    // Local editable value per set
     val setValues = remember(exercise.id, exercise.targetSets, exercise.targetMin, todaySets) {
-        mutableStateMapOf<Int, String>().apply {
+        mutableStateMapOf<Int, Int>().apply {
             for (s in 1..exercise.targetSets) {
                 val existing = todaySets.firstOrNull { it.setNumber == s }
                 val prev = previousSets.firstOrNull { it.setNumber == s }
-                this[s] = (existing?.actualValue ?: prev?.actualValue ?: exercise.targetMin).toString()
+                this[s] = existing?.actualValue ?: prev?.actualValue ?: exercise.targetMin
             }
         }
     }
 
     Card(
+        onClick = onToggleExpand,
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        colors = CardDefaults.cardColors(
+            containerColor = if (allDone) EmeraldPrimary.copy(alpha = 0.14f)
+            else MaterialTheme.colorScheme.surfaceVariant
+        )
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            // Compact Header Row (always visible)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(exercise.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    if (muscles.isNotEmpty()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        imageVector = if (allDone) Icons.Default.CheckCircle else Icons.Default.PlayCircleOutline,
+                        contentDescription = null,
+                        tint = if (allDone) EmeraldPrimary else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text("$orderNumber. ${exercise.name}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Text(
-                            text = muscles.joinToString(" • "),
+                            text = "${todaySets.size}/${exercise.targetSets} set • Target ${exercise.targetMin}–${exercise.targetMax} $unit",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-                Text(
-                    text = "${exercise.targetSets}x${exercise.targetMin}-${exercise.targetMax} $unit",
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.secondary,
-                    style = MaterialTheme.typography.labelLarge
+                Icon(
+                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null
                 )
             }
 
-            // Progression Ladder Selector
-            if (levels.isNotEmpty()) {
-                Box {
-                    OutlinedButton(
-                        onClick = { levelExpanded = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = "Lv.${exercise.levelIndex + 1}: ${exercise.levelLabel.ifBlank { levels.getOrNull(exercise.levelIndex) ?: "" }}",
-                            modifier = Modifier.weight(1f),
-                            fontSize = 12.sp
-                        )
-                        Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                    }
-                    DropdownMenu(expanded = levelExpanded, onDismissRequest = { levelExpanded = false }) {
-                        levels.forEachIndexed { idx, lvl ->
-                            DropdownMenuItem(
-                                text = { Text("Lv.${idx + 1}: $lvl", fontSize = 13.sp) },
-                                onClick = {
-                                    levelExpanded = false
-                                    onSelectLevel(idx, lvl)
-                                }
+            // Expanded Body (clean stepper controls!)
+            AnimatedVisibility(visible = isExpanded) {
+                Column(
+                    modifier = Modifier.padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+                    // Level selector chip
+                    if (levels.isNotEmpty()) {
+                        Box {
+                            AssistChip(
+                                onClick = { levelMenuOpen = true },
+                                label = { Text("Lv.${exercise.levelIndex + 1}: ${exercise.levelLabel}", fontSize = 12.sp) },
+                                trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp)) }
                             )
+                            DropdownMenu(expanded = levelMenuOpen, onDismissRequest = { levelMenuOpen = false }) {
+                                levels.forEachIndexed { idx, lvl ->
+                                    DropdownMenuItem(
+                                        text = { Text("Lv.${idx + 1}: $lvl", fontSize = 13.sp) },
+                                        onClick = {
+                                            levelMenuOpen = false
+                                            onSelectLevel(idx, lvl)
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-            }
 
-            // Previous Session Comparison Hint
-            Text(
-                text = prevHint,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            // Optional Backpack Load (kg)
-            if (exercise.id == "backpack_row" || exercise.levelLabel.contains("Backpack", ignoreCase = true)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Beban ransel (kg):", style = MaterialTheme.typography.labelMedium)
-                    OutlinedTextField(
-                        value = loadText,
-                        onValueChange = {
-                            loadText = it
-                            it.toDoubleOrNull()?.let(onUpdateLoadKg)
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.width(90.dp)
-                    )
-                }
-            }
-
-            // Set Checklist Rows
-            for (setNum in 1..exercise.targetSets) {
-                val isDone = todaySets.any { it.setNumber == setNum && it.completed }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Checkbox(
-                        checked = isDone,
-                        onCheckedChange = { checked ->
-                            val valInt = setValues[setNum]?.toIntOrNull() ?: exercise.targetMin
-                            onToggleSet(setNum, valInt, checked)
-                        }
-                    )
-                    Text("Set $setNum", fontWeight = FontWeight.Medium, modifier = Modifier.width(48.dp))
-                    OutlinedTextField(
-                        value = setValues[setNum] ?: exercise.targetMin.toString(),
-                        onValueChange = { newVal ->
-                            setValues[setNum] = newVal
-                            if (isDone) {
-                                newVal.toIntOrNull()?.let { v -> onToggleSet(setNum, v, true) }
+                    // Built-in Plank Countdown right inside the Plank card
+                    if (exercise.metricType == "duration_seconds") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (plankRunning) "Tahan: ${plankRemaining} dtk" else "Timer Plank: ${plankTargetSec} dtk",
+                                fontWeight = FontWeight.Bold,
+                                color = if (plankRunning) EmeraldPrimary else MaterialTheme.colorScheme.primary
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { onPlankTargetChange((plankTargetSec - 5).coerceAtLeast(15)) }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                                IconButton(onClick = { onPlankTargetChange((plankTargetSec + 5).coerceAtMost(120)) }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                                FilledTonalButton(
+                                    onClick = onTogglePlankTimer,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Text(if (plankRunning) "Stop" else "Mulai", fontSize = 12.sp)
+                                }
                             }
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        suffix = { Text(unit, fontSize = 11.sp) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+                        }
+                    }
 
-            // Automatic Progressive Overload Suggestion Banner
-            if (overloadAdvice.readyToProgress) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = EmeraldPrimary.copy(alpha = 0.18f)),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Progressive Overload Siap!",
-                            fontWeight = FontWeight.Bold,
-                            color = EmeraldPrimary,
-                            fontSize = 13.sp
-                        )
-                        Text(overloadAdvice.message, style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = onUpgradeTarget) {
-                                Text(if (exercise.metricType == "duration_seconds") "+5 Detik" else "+2 Rep", fontSize = 12.sp)
+                    // Clean Set Rows with [-] 10 [+] Steppers
+                    for (setNum in 1..exercise.targetSets) {
+                        val isDone = todaySets.any { it.setNumber == setNum && it.completed }
+                        val currentVal = setValues[setNum] ?: exercise.targetMin
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = isDone,
+                                    onCheckedChange = { checked -> onToggleSet(setNum, currentVal, checked) }
+                                )
+                                Text("Set $setNum", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        val next = (currentVal - stepDelta).coerceAtLeast(1)
+                                        setValues[setNum] = next
+                                        if (isDone) onToggleSet(setNum, next, true)
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                                Text(
+                                    text = "$currentVal $unit",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.width(56.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        val next = currentVal + stepDelta
+                                        setValues[setNum] = next
+                                        if (isDone) onToggleSet(setNum, next, true)
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    // Overload Ready Compact CTA
+                    if (overloadAdvice.readyToProgress) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(onClick = onUpgradeTarget, modifier = Modifier.weight(1f)) {
+                                Text("Target +$stepDelta $unit", fontSize = 12.sp)
                             }
                             if (overloadAdvice.canLevelUp) {
-                                Button(onClick = onLevelUp) {
+                                Button(onClick = onLevelUp, modifier = Modifier.weight(1f)) {
                                     Text("Naik Level!", fontSize = 12.sp)
                                 }
                             }
@@ -545,29 +515,22 @@ private fun EditWorkoutDaysDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Atur Hari Latihan (Rekomendasi 3x/mgg)") },
+        title = { Text("Hari Latihan") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column {
                 allDays.forEach { (key, label) ->
                     val checked = key in selected
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = checked,
-                            onCheckedChange = {
-                                if (checked) selected.remove(key) else selected.add(key)
-                            }
+                            onCheckedChange = { if (checked) selected.remove(key) else selected.add(key) }
                         )
                         Text(label)
                     }
                 }
             }
         },
-        confirmButton = {
-            Button(
-                enabled = selected.isNotEmpty(),
-                onClick = { onSave(selected.toSet()) }
-            ) { Text("Simpan") }
-        },
+        confirmButton = { Button(enabled = selected.isNotEmpty(), onClick = { onSave(selected.toSet()) }) { Text("Simpan") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
     )
 }
@@ -585,30 +548,18 @@ private fun AddCustomExerciseDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tambah Gerakan Custom") },
+        title = { Text("Tambah Gerakan") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Gerakan (mis. Dumbbell Curl)") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Gerakan") }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = setsText, onValueChange = { setsText = it },
-                        label = { Text("Set") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f), singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = minText, onValueChange = { minText = it },
-                        label = { Text("Min") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f), singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = maxText, onValueChange = { maxText = it },
-                        label = { Text("Max") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f), singleLine = true
-                    )
+                    OutlinedTextField(value = setsText, onValueChange = { setsText = it }, label = { Text("Set") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = minText, onValueChange = { minText = it }, label = { Text("Min") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = maxText, onValueChange = { maxText = it }, label = { Text("Max") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !isDuration, onClick = { isDuration = false }, label = { Text("Repetisi") })
-                    FilterChip(selected = isDuration, onClick = { isDuration = true }, label = { Text("Durasi (Detik)") })
+                    FilterChip(selected = isDuration, onClick = { isDuration = true }, label = { Text("Detik") })
                 }
             }
         },
@@ -637,11 +588,7 @@ private fun AddCustomExerciseDialog(
     )
 }
 
-private fun formatSeconds(totalSec: Int): String {
-    val m = totalSec / 60
-    val s = totalSec % 60
-    return "%d:%02d".format(m, s)
-}
+private fun formatSeconds(totalSec: Int): String = "%d:%02d".format(totalSec / 60, totalSec % 60)
 
 private fun playTimerFinishedBeepAndVibrate(context: Context) {
     runCatching {

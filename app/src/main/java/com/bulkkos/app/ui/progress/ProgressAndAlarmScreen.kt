@@ -56,7 +56,7 @@ fun ProgressAndAlarmScreen(
     darkMode: Boolean
 ) {
     var subTab by remember { mutableIntStateOf(0) }
-    val titles = listOf("Progres & Budget", "Alarm Kuat", "Pengaturan & Backup")
+    val titles = listOf("Progres", "Alarm", "Setelan")
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = subTab) {
@@ -64,27 +64,15 @@ fun ProgressAndAlarmScreen(
                 Tab(
                     selected = subTab == idx,
                     onClick = { subTab = idx },
-                    text = { Text(title, fontSize = 12.sp, maxLines = 1) }
+                    text = { Text(title, fontWeight = if (subTab == idx) FontWeight.Bold else FontWeight.Normal) }
                 )
             }
         }
 
         when (subTab) {
-            0 -> ProgressAndBudgetSubTab(
-                viewModel = viewModel,
-                profile = profile,
-                weights = weights,
-                dailyTotals = dailyTotals
-            )
-            1 -> RemindersSubTab(
-                viewModel = viewModel,
-                alarms = alarms
-            )
-            2 -> SettingsAndBackupSubTab(
-                viewModel = viewModel,
-                profile = profile,
-                darkMode = darkMode
-            )
+            0 -> ProgressAndBudgetSubTab(viewModel, profile, weights, dailyTotals)
+            1 -> RemindersSubTab(viewModel, alarms)
+            2 -> SettingsAndBackupSubTab(viewModel, profile, darkMode)
         }
     }
 }
@@ -100,16 +88,11 @@ private fun ProgressAndBudgetSubTab(
 
     val latestWeight = weights.lastOrNull()?.weightKg ?: profile.startWeightKg
     val bmi = CalorieCalculator.calculateBmi(latestWeight, profile.heightCm)
-    val bmiCat = CalorieCalculator.bmiCategory(bmi)
     val coachEval = remember(weights, profile) { CalorieCalculator.evaluateSmartCoach(weights, profile) }
 
     val today = LocalDate.now()
-    val last7Days = dailyTotals.filter {
-        runCatching { LocalDate.parse(it.dateIso) >= today.minusDays(6) }.getOrDefault(false)
-    }
-    val last30Days = dailyTotals.filter {
-        runCatching { LocalDate.parse(it.dateIso) >= today.minusDays(29) }.getOrDefault(false)
-    }
+    val last7Days = dailyTotals.filter { runCatching { LocalDate.parse(it.dateIso) >= today.minusDays(6) }.getOrDefault(false) }
+    val last30Days = dailyTotals.filter { runCatching { LocalDate.parse(it.dateIso) >= today.minusDays(29) }.getOrDefault(false) }
     val weeklySpent = last7Days.sumOf { it.totalPrice }
     val monthlySpent = last30Days.sumOf { it.totalPrice }
     val avgDailySpent = if (last30Days.isNotEmpty()) monthlySpent / last30Days.size else 0
@@ -119,7 +102,6 @@ private fun ProgressAndBudgetSubTab(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Weight Header + Add Button
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -134,37 +116,29 @@ private fun ProgressAndBudgetSubTab(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Target: ${profile.targetWeightMinKg}–${profile.targetWeightMaxKg} kg • IMT ${"%.1f".format(bmi)} ($bmiCat)",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Target ${profile.targetWeightMinKg}–${profile.targetWeightMaxKg} kg • IMT ${"%.1f".format(bmi)}",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Button(onClick = { showAddWeightDialog = true }) {
-                    Icon(Icons.Default.MonitorWeight, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Catat BB")
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Timbang")
                 }
             }
         }
 
-        // Line Chart (49kg -> target 55-58kg zone)
+        // Line Chart
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Grafik Perjalanan Berat Badan", fontWeight = FontWeight.Bold)
-                    WeightLineChart(
-                        weights = weights,
-                        targetMin = profile.targetWeightMinKg,
-                        targetMax = profile.targetWeightMaxKg
-                    )
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    WeightLineChart(weights, profile.targetWeightMinKg, profile.targetWeightMaxKg)
                     Text(
-                        text = "Zona hijau = target ideal ${profile.targetWeightMinKg}–${profile.targetWeightMaxKg} kg",
+                        text = "Area hijau = target ${profile.targetWeightMinKg}–${profile.targetWeightMaxKg} kg",
                         style = MaterialTheme.typography.labelSmall,
                         color = EmeraldPrimary
                     )
@@ -172,7 +146,7 @@ private fun ProgressAndBudgetSubTab(
             }
         }
 
-        // Smart Coach Card
+        // Compact Smart Coach Card
         item {
             val coachColor = when (coachEval.status) {
                 CoachStatus.IDEAL -> EmeraldPrimary
@@ -181,104 +155,68 @@ private fun ProgressAndBudgetSubTab(
                 CoachStatus.NEED_MORE_DATA -> MaterialTheme.colorScheme.primary
             }
             Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = coachColor.copy(alpha = 0.16f))
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = coachColor.copy(alpha = 0.14f))
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = coachColor)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Smart Coach: ${coachEval.headline}", fontWeight = FontWeight.Bold, color = coachColor)
-                    }
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(coachEval.headline, fontWeight = FontWeight.Bold, color = coachColor, fontSize = 14.sp)
                     Text(coachEval.explanation, style = MaterialTheme.typography.bodySmall)
                     if (coachEval.suggestedCalorieDelta != 0) {
                         val delta = coachEval.suggestedCalorieDelta
-                        val label = if (delta > 0) "Naikkan Target +$delta kkal/hari" else "Kurangi Surplus $delta kkal/hari"
-                        Button(onClick = { viewModel.applySmartCoachDelta(delta) }) {
-                            Text(label, fontWeight = FontWeight.Bold)
-                        }
+                        val label = if (delta > 0) "Tambah +$delta kkal/hari" else "Kurangi $delta kkal/hari"
+                        Button(onClick = { viewModel.applySmartCoachDelta(delta) }) { Text(label) }
                     }
                 }
             }
         }
 
-        // Budget Anak Kos Report
+        // Compact Budget Summary
         item {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Laporan Budget Anak Kos", fontWeight = FontWeight.Bold)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        BudgetStat("7 Hari Terakhir", "Rp${CalorieCalculator.formatRupiah(weeklySpent)}")
-                        BudgetStat("30 Hari", "Rp${CalorieCalculator.formatRupiah(monthlySpent)}")
-                        BudgetStat(
-                            "Rata-rata/Hari",
-                            "Rp${CalorieCalculator.formatRupiah(avgDailySpent)}",
-                            highlight = if (avgDailySpent > profile.dailyBudgetIdr) CoralAlert else EmeraldPrimary
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { (avgDailySpent.toFloat() / profile.dailyBudgetIdr.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp),
-                        color = if (avgDailySpent > profile.dailyBudgetIdr) CoralAlert else EmeraldPrimary
-                    )
-                    Text(
-                        text = "Batas target budget: Rp${CalorieCalculator.formatRupiah(profile.dailyBudgetIdr)}/hari",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    BudgetStat("7 Hari", "Rp${CalorieCalculator.formatRupiah(weeklySpent)}")
+                    BudgetStat("30 Hari", "Rp${CalorieCalculator.formatRupiah(monthlySpent)}")
+                    BudgetStat(
+                        "Rata2/Hari",
+                        "Rp${CalorieCalculator.formatRupiah(avgDailySpent)}",
+                        highlight = if (avgDailySpent > profile.dailyBudgetIdr) CoralAlert else EmeraldPrimary
                     )
                 }
             }
         }
 
-        // Weight History & Private Local Progress Photos
-        item {
-            Text("Riwayat Timbangan & Foto Privat", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
+        // Weight History
         items(weights.reversed(), key = { it.id }) { log ->
             Card(
                 shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!log.photoUri.isNullOrBlank()) {
                         AsyncImage(
                             model = File(log.photoUri),
-                            contentDescription = "Foto progres privat",
+                            contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                            modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("${"%.1f".format(log.weightKg)} kg — ${log.dateIso}", fontWeight = FontWeight.Bold)
-                        if (log.notes.isNotBlank()) {
-                            Text(log.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
+                        Text("${"%.1f".format(log.weightKg)} kg", fontWeight = FontWeight.Bold)
+                        Text(log.dateIso, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (weights.size > 1) {
-                        IconButton(onClick = { viewModel.deleteWeightLog(log) }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = CoralAlert, modifier = Modifier.size(18.dp))
+                        IconButton(onClick = { viewModel.deleteWeightLog(log) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Hapus", modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -306,13 +244,9 @@ private fun WeightLineChart(
     targetMax: Double
 ) {
     val lineColor = MaterialTheme.colorScheme.primary
-    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+    val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
 
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(170.dp)
-    ) {
+    Canvas(modifier = Modifier.fillMaxWidth().height(150.dp)) {
         val allValues = weights.map { it.weightKg } + listOf(targetMin, targetMax)
         val minY = (allValues.minOrNull() ?: 45.0) - 1.5
         val maxY = (allValues.maxOrNull() ?: 60.0) + 1.5
@@ -320,7 +254,6 @@ private fun WeightLineChart(
 
         fun mapY(v: Double): Float = size.height - (((v - minY) / spanY).toFloat() * size.height)
 
-        // Shaded Target Zone (55-58 kg)
         val yTopTarget = mapY(targetMax)
         val yBottomTarget = mapY(targetMin)
         drawRect(
@@ -329,7 +262,6 @@ private fun WeightLineChart(
             size = Size(size.width, kotlin.math.abs(yBottomTarget - yTopTarget))
         )
 
-        // Horizontal reference lines
         for (i in 0..3) {
             val y = size.height * (i / 3f)
             drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
@@ -352,8 +284,8 @@ private fun WeightLineChart(
         }
 
         pts.forEach { p ->
-            drawCircle(color = lineColor, radius = 9f, center = p)
-            drawCircle(color = Color.White, radius = 4f, center = p)
+            drawCircle(color = lineColor, radius = 8f, center = p)
+            drawCircle(color = Color.White, radius = 3.5f, center = p)
         }
     }
 }
@@ -362,12 +294,7 @@ private fun WeightLineChart(
 private fun BudgetStat(label: String, value: String, highlight: Color? = null) {
     Column {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = value,
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.bodyMedium,
-            color = highlight ?: MaterialTheme.colorScheme.onSurface
-        )
+        Text(value, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = highlight ?: MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -381,50 +308,33 @@ private fun AddWeightDialog(
     var notes by remember { mutableStateOf("") }
     var pickedPhotoUri by remember { mutableStateOf<Uri?>(null) }
 
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        pickedPhotoUri = uri
-    }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { pickedPhotoUri = it }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Catat Timbangan Pagi") },
+        title = { Text("Catat Berat Badan") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = weightText,
                     onValueChange = { weightText = it },
-                    label = { Text("Berat Badan (kg)") },
+                    label = { Text("Berat (kg)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true
                 )
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = { Text("Catatan (opsional)") },
-                    singleLine = true
-                )
-                OutlinedButton(
-                    onClick = { photoPicker.launch("image/*") },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Catatan (opsional)") }, singleLine = true)
+                OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (pickedPhotoUri != null) "Foto Privat Terpilih ✓" else "Tambah Foto Progres Privat (Lokal)")
+                    Text(if (pickedPhotoUri != null) "Foto Terpilih ✓" else "Foto Progres (Lokal)", fontSize = 12.sp)
                 }
-                Text(
-                    text = "Foto disalin ke folder privat aplikasi (100% offline, tidak diunggah).",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    val w = weightText.toDoubleOrNull() ?: return@Button
-                    onSave(w, notes.trim(), pickedPhotoUri)
-                }
-            ) { Text("Simpan") }
+            Button(onClick = {
+                val w = weightText.toDoubleOrNull() ?: return@Button
+                onSave(w, notes.trim(), pickedPhotoUri)
+            }) { Text("Simpan") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
     )
@@ -450,31 +360,21 @@ private fun SettingsAndBackupSubTab(
             scope.launch {
                 val jsonText = viewModel.exportBackupJson()
                 runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(jsonText.toByteArray(Charsets.UTF_8))
-                    }
-                }.onSuccess {
-                    viewModel.emitMessage("Backup JSON berhasil disimpan!")
-                }.onFailure {
-                    viewModel.emitMessage("Gagal menulis file backup")
-                }
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(jsonText.toByteArray(Charsets.UTF_8)) }
+                }.onSuccess { viewModel.emitMessage("Backup JSON tersimpan!") }
+                    .onFailure { viewModel.emitMessage("Gagal menyimpan backup") }
             }
         }
     }
 
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
                 val raw = runCatching {
                     context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                 }.getOrNull()
-                if (raw != null) {
-                    viewModel.importBackupJson(raw)
-                } else {
-                    viewModel.emitMessage("Gagal membaca file backup")
-                }
+                if (raw != null) viewModel.importBackupJson(raw)
+                else viewModel.emitMessage("Gagal membaca file backup")
             }
         }
     }
@@ -482,51 +382,38 @@ private fun SettingsAndBackupSubTab(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            AlarmPermissionDiagnosticsCard()
-        }
-
-        // Theme & Target Editor
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Mode Gelap (Ramah Mata Malam)", fontWeight = FontWeight.SemiBold)
-                        Switch(checked = darkMode, onCheckedChange = { viewModel.setDarkMode(it) })
-                    }
+                    Text("Mode Gelap", fontWeight = FontWeight.SemiBold)
+                    Switch(checked = darkMode, onCheckedChange = { viewModel.setDarkMode(it) })
+                }
+            }
+        }
 
-                    HorizontalDivider()
+        item { AlarmPermissionDiagnosticsCard() }
 
-                    Text("Edit Target Harian", fontWeight = FontWeight.Bold)
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Target Harian", fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = calTargetText, onValueChange = { calTargetText = it },
-                            label = { Text("Kalori") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f), singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = protTargetText, onValueChange = { protTargetText = it },
-                            label = { Text("Protein (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f), singleLine = true
-                        )
+                        OutlinedTextField(value = calTargetText, onValueChange = { calTargetText = it }, label = { Text("Kalori") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
+                        OutlinedTextField(value = protTargetText, onValueChange = { protTargetText = it }, label = { Text("Protein (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
                     }
-                    OutlinedTextField(
-                        value = budgetText, onValueChange = { budgetText = it },
-                        label = { Text("Budget Harian (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(), singleLine = true
-                    )
+                    OutlinedTextField(value = budgetText, onValueChange = { budgetText = it }, label = { Text("Budget (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(), singleLine = true)
                     Button(
                         onClick = {
                             val cal = calTargetText.toIntOrNull()?.coerceIn(1500, 5000) ?: profile.dailyCalTarget
@@ -542,49 +429,28 @@ private fun SettingsAndBackupSubTab(
                                     dailyProteinMax = prot + 10,
                                     dailyBudgetIdr = bud
                                 ),
-                                notifyMsg = "Target harian diperbarui!"
+                                notifyMsg = "Target diperbarui!"
                             )
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Simpan Target")
-                    }
+                    ) { Text("Simpan") }
                 }
             }
         }
 
-        // Offline Backup & Restore JSON
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("Backup & Restore Offline (JSON)", fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "Ekspor seluruh riwayat makan, latihan, berat badan, dan alarm ke file .json agar aman saat ganti HP / install ulang APK.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Backup Data Offline (JSON)", fontWeight = FontWeight.Bold)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { exportLauncher.launch("bulkkos_backup_${LocalDate.now()}.json") },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Export JSON")
+                        Button(onClick = { exportLauncher.launch("bulkkos_backup_${LocalDate.now()}.json") }, modifier = Modifier.weight(1f)) {
+                            Text("Export")
                         }
-                        OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Import JSON")
+                        OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) }, modifier = Modifier.weight(1f)) {
+                            Text("Import")
                         }
                     }
                 }

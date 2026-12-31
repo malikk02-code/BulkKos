@@ -1,5 +1,6 @@
 package com.bulkkos.app.ui.foods
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bulkkos.app.data.local.entity.FoodItemEntity
@@ -38,7 +40,7 @@ fun FoodsScreen(
     shoppingItems: List<ShoppingItemEntity>
 ) {
     var subTab by remember { mutableIntStateOf(0) }
-    val subTabTitles = listOf("Bahan & Label", "Resep Kosan", "Belanja Tanpa Kulkas")
+    val subTabTitles = listOf("Bahan", "Resep", "Belanja")
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = subTab) {
@@ -46,7 +48,7 @@ fun FoodsScreen(
                 Tab(
                     selected = subTab == index,
                     onClick = { subTab = index },
-                    text = { Text(title, fontSize = 12.sp, maxLines = 1) }
+                    text = { Text(title, fontWeight = if (subTab == index) FontWeight.Bold else FontWeight.Normal) }
                 )
             }
         }
@@ -66,9 +68,10 @@ private fun FoodCatalogSubTab(
 ) {
     var search by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("semua") }
+    var expandedId by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
-    val categories = listOf("semua", "protein", "karbo", "lemak_kalori", "minuman", "sayur")
+    val categories = listOf("semua" to "Semua", "protein" to "Protein", "karbo" to "Karbo", "lemak_kalori" to "Lemak", "minuman" to "Minuman", "sayur" to "Sayur")
     val filtered = remember(foods, search, selectedCategory) {
         foods.filter { f ->
             (selectedCategory == "semua" || f.category == selectedCategory) &&
@@ -79,7 +82,7 @@ private fun FoodCatalogSubTab(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
             Row(
@@ -90,7 +93,7 @@ private fun FoodCatalogSubTab(
                 OutlinedTextField(
                     value = search,
                     onValueChange = { search = it },
-                    placeholder = { Text("Cari bahan anak kos...") },
+                    placeholder = { Text("Cari bahan...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
@@ -103,90 +106,69 @@ private fun FoodCatalogSubTab(
 
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(categories) { cat ->
+                items(categories) { (key, label) ->
                     FilterChip(
-                        selected = selectedCategory == cat,
-                        onClick = { selectedCategory = cat },
-                        label = { Text(cat.replace("_", " ").replaceFirstChar { it.uppercase() }) }
+                        selected = selectedCategory == key,
+                        onClick = { selectedCategory = key },
+                        label = { Text(label, fontSize = 12.sp) }
                     )
                 }
             }
         }
 
         items(filtered, key = { it.id }) { food ->
+            val isExpanded = expandedId == food.id
             val analysis = LabelAnalyzer.analyze(food.grams, food.proteinG, food.sugarG, food.estPriceIdr)
+
             Card(
+                onClick = { expandedId = if (isExpanded) null else food.id },
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(food.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                text = "${food.unitLabel} • Est. Rp${CalorieCalculator.formatRupiah(food.estPriceIdr)}",
+                                text = food.name.substringBefore(" ("),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${food.calories} kkal • ${food.proteinG.roundToInt()}g P • Rp${CalorieCalculator.formatRupiah(food.estPriceIdr)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        FilledTonalButton(
-                            onClick = { viewModel.logFood(food, 1.0, "Siang") },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text("+ Catat", fontSize = 12.sp)
-                        }
-                    }
-
-                    Text(
-                        text = "${food.calories} kkal | P: ${food.proteinG}g | K: ${food.carbsG}g | L: ${food.fatG}g | Gula: ${food.sugarG}g",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        analysis.pricePer10gProteinIdr?.let { p10 ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = EmeraldPrimary.copy(alpha = 0.16f)
-                            ) {
-                                Text(
-                                    text = "Rp${CalorieCalculator.formatRupiah(p10)} / 10g protein",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = EmeraldPrimary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
                         if (analysis.isHighSugar) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = CoralAlert.copy(alpha = 0.18f)
-                            ) {
-                                Text(
-                                    text = "Gula Tinggi (${"%.0f".format(analysis.sugarPercent)}%)",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = CoralAlert,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
+                            Icon(Icons.Default.Warning, contentDescription = "Gula tinggi", tint = CoralAlert, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        FilledTonalIconButton(
+                            onClick = { viewModel.logFood(food, 1.0, "Siang") },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Catat", modifier = Modifier.size(18.dp))
                         }
                     }
 
-                    Text(
-                        text = "Tanpa kulkas: ${food.shelfLife}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    AnimatedVisibility(visible = isExpanded) {
+                        Column(
+                            modifier = Modifier.padding(top = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                            Text("${food.unitLabel} • K:${food.carbsG.roundToInt()}g L:${food.fatG.roundToInt()}g Gula:${food.sugarG}g", style = MaterialTheme.typography.labelSmall)
+                            analysis.pricePer10gProteinIdr?.let { p10 ->
+                                Text("Rp${CalorieCalculator.formatRupiah(p10)} / 10g protein", style = MaterialTheme.typography.labelSmall, color = EmeraldPrimary, fontWeight = FontWeight.SemiBold)
+                            }
+                            Text("Simpan tanpa kulkas: ${food.shelfLife}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         }
@@ -218,7 +200,6 @@ private fun AddCustomFoodWithLabelCheckerDialog(
     var fatText by remember { mutableStateOf("5") }
     var sugarText by remember { mutableStateOf("2") }
     var priceText by remember { mutableStateOf("5000") }
-    var shelfLife by remember { mutableStateOf("Suhu ruang") }
 
     val grams = gramsText.toDoubleOrNull() ?: 100.0
     val prot = protText.toDoubleOrNull() ?: 0.0
@@ -230,80 +211,46 @@ private fun AddCustomFoodWithLabelCheckerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tambah Makanan + Cek Label Gula") },
+        title = { Text("Tambah Bahan + Cek Gula") },
         text = {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 460.dp)
+                    .heightIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Produk / Makanan") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Makanan") }, singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = gramsText, onValueChange = { gramsText = it },
-                        label = { Text("Takaran (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f), singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = priceText, onValueChange = { priceText = it },
-                        label = { Text("Harga (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f), singleLine = true
-                    )
+                    OutlinedTextField(value = gramsText, onValueChange = { gramsText = it }, label = { Text("Gram") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = priceText, onValueChange = { priceText = it }, label = { Text("Harga Rp") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = calText, onValueChange = { calText = it },
-                        label = { Text("Kalori") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f), singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = protText, onValueChange = { protText = it },
-                        label = { Text("Protein (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f), singleLine = true
-                    )
+                    OutlinedTextField(value = calText, onValueChange = { calText = it }, label = { Text("Kalori") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = protText, onValueChange = { protText = it }, label = { Text("Protein g") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = carbsText, onValueChange = { carbsText = it },
-                        label = { Text("Karbo (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f), singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = fatText, onValueChange = { fatText = it },
-                        label = { Text("Lemak (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f), singleLine = true
-                    )
+                    OutlinedTextField(value = carbsText, onValueChange = { carbsText = it }, label = { Text("Karbo g") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = fatText, onValueChange = { fatText = it }, label = { Text("Lemak g") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = sugarText, onValueChange = { sugarText = it },
-                        label = { Text("Gula (g)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f), singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = unitLabel, onValueChange = { unitLabel = it },
-                        label = { Text("Satuan") }, modifier = Modifier.weight(1f), singleLine = true
-                    )
+                    OutlinedTextField(value = sugarText, onValueChange = { sugarText = it }, label = { Text("Gula g") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f), singleLine = true)
+                    OutlinedTextField(value = unitLabel, onValueChange = { unitLabel = it }, label = { Text("Satuan") }, modifier = Modifier.weight(1f), singleLine = true)
                 }
-                OutlinedTextField(value = shelfLife, onValueChange = { shelfLife = it }, label = { Text("Daya Simpan Tanpa Kulkas") }, singleLine = true)
 
-                // Live Smart Label Checker Card
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = if (analysis.isHighSugar) CoralAlert.copy(alpha = 0.2f)
                         else MaterialTheme.colorScheme.primaryContainer
                     )
                 ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Hasil Pengecek Label Kemasan", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text("Persentase Gula: ${"%.1f".format(analysis.sugarPercent)}% dari takaran saji", fontSize = 12.sp)
-                        analysis.sugarWarning?.let { warn ->
-                            Text(warn, color = if (analysis.isHighSugar) CoralAlert else AmberAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Gula: ${"%.0f".format(analysis.sugarPercent)}% saji", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        analysis.sugarWarning?.let {
+                            Text(it, color = if (analysis.isHighSugar) CoralAlert else AmberAccent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
-                        val p10Text = analysis.pricePer10gProteinIdr?.let { "Rp${CalorieCalculator.formatRupiah(it)} / 10g protein (${analysis.proteinEfficiencyLabel})" }
-                            ?: analysis.proteinEfficiencyLabel
-                        Text("Efisiensi Protein: $p10Text", fontSize = 12.sp)
+                        analysis.pricePer10gProteinIdr?.let {
+                            Text("Rp${CalorieCalculator.formatRupiah(it)} / 10g protein", fontSize = 11.sp)
+                        }
                     }
                 }
             }
@@ -326,16 +273,14 @@ private fun AddCustomFoodWithLabelCheckerDialog(
                             estPriceIdr = price,
                             category = if (prot >= 10.0) "protein" else "karbo",
                             storageGroup = "daily_fresh",
-                            shelfLife = shelfLife.trim(),
+                            shelfLife = "Suhu ruang",
                             isCustom = true
                         )
                     )
                 }
             ) { Text("Simpan") }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
-        }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
     )
 }
 
@@ -346,56 +291,52 @@ private fun RecipesSubTab(
     presets: List<MealPresetEntity>
 ) {
     val foodMap = remember(foods) { foods.associateBy { it.id } }
+    var expandedId by remember { mutableStateOf<String?>(null) }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item {
-            Text(
-                text = "Resep Cepat 5–10 Menit (Rice Cooker & Kompor)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Tips aman: jangan goreng sampai gosong, hindari minyak jelantah berulang.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
         items(presets, key = { it.id }) { preset ->
             val refs = viewModel.parsePresetItems(preset.itemsJson)
             val totalCal = refs.sumOf { ((foodMap[it.food_id]?.calories ?: 0) * it.qty).roundToInt() }
             val totalProt = refs.sumOf { (foodMap[it.food_id]?.proteinG ?: 0.0) * it.qty }
             val totalPrice = refs.sumOf { ((foodMap[it.food_id]?.estPriceIdr ?: 0) * it.qty).roundToInt() }
+            val isExpanded = expandedId == preset.id
 
             Card(
-                shape = RoundedCornerShape(16.dp),
+                onClick = { expandedId = if (isExpanded) null else preset.id },
+                shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(preset.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        text = "$totalCal kkal • ${"%.1f".format(totalProt)}g protein • ~Rp${CalorieCalculator.formatRupiah(totalPrice)}",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    if (preset.steps.isNotBlank()) {
-                        Text(preset.steps, style = MaterialTheme.typography.bodySmall)
-                    }
+                Column(modifier = Modifier.padding(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilledTonalButton(onClick = { viewModel.logPreset(preset, "Siang") }) {
-                            Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Catat ke Hari Ini")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(preset.name.substringBefore(" ("), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(
+                                text = "$totalCal kkal • ${totalProt.roundToInt()}g P • Rp${CalorieCalculator.formatRupiah(totalPrice)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { viewModel.logPreset(preset, "Siang") },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Text("Catat", fontSize = 12.sp)
+                        }
+                    }
+
+                    AnimatedVisibility(visible = isExpanded && preset.steps.isNotBlank()) {
+                        Column(modifier = Modifier.padding(top = 8.dp)) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(preset.steps, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -416,53 +357,44 @@ private fun ShoppingListSubTab(
     val weekly = items.filter { it.storageGroup == "weekly_room_temp" }
     val daily = items.filter { it.storageGroup == "daily_fresh" }
 
-    val estMonthlyTotal = monthly.sumOf { it.estPriceIdr } +
-        weekly.sumOf { it.estPriceIdr } * 4 +
-        daily.sumOf { it.estPriceIdr } * 15
     val estWeeklyTotal = weekly.sumOf { it.estPriceIdr } + daily.sumOf { it.estPriceIdr } * 4
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("Estimasi Belanja Tanpa Kulkas", fontWeight = FontWeight.Bold)
-                        Text(
-                            text = "Mingguan: ~Rp${CalorieCalculator.formatRupiah(estWeeklyTotal)} • Bulanan: ~Rp${CalorieCalculator.formatRupiah(estMonthlyTotal)}",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    FilledIconButton(onClick = { showAddDialog = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "Tambah belanja")
-                    }
+                Column {
+                    Text("Belanja Tanpa Kulkas", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "Est. mingguan ~Rp${CalorieCalculator.formatRupiah(estWeeklyTotal)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                FilledIconButton(onClick = { showAddDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = "Tambah belanja")
                 }
             }
         }
 
         val sections = listOf(
-            "Stok Bulanan / Online (Kering & Awet)" to monthly,
-            "Stok Mingguan (1–2 Minggu Suhu Ruang)" to weekly,
-            "Beli Harian / 2 Hari Sekali" to daily
+            "Stok Bulanan" to monthly,
+            "Stok Mingguan" to weekly,
+            "Beli Harian" to daily
         )
 
         sections.forEach { (header, groupItems) ->
             item(key = "shop_hdr_$header") {
                 Text(
                     text = header,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 6.dp)
@@ -476,7 +408,7 @@ private fun ShoppingListSubTab(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
@@ -484,16 +416,15 @@ private fun ShoppingListSubTab(
                             onCheckedChange = { viewModel.toggleShoppingItem(item) }
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(item.name, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                            Text(item.name.substringBefore(" ("), fontWeight = FontWeight.Medium, fontSize = 14.sp)
                             Text(
-                                text = "Rp${CalorieCalculator.formatRupiah(item.estPriceIdr)}" +
-                                    if (item.notes.isNotBlank()) " • ${item.notes}" else "",
+                                text = "Rp${CalorieCalculator.formatRupiah(item.estPriceIdr)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { viewModel.deleteShoppingItem(item) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Hapus", modifier = Modifier.size(18.dp))
+                        IconButton(onClick = { viewModel.deleteShoppingItem(item) }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Hapus", modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -505,23 +436,21 @@ private fun ShoppingListSubTab(
     if (showAddDialog) {
         var name by remember { mutableStateOf("") }
         var priceText by remember { mutableStateOf("10000") }
-        var notes by remember { mutableStateOf("") }
         var group by remember { mutableStateOf("daily_fresh") }
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("Tambah Daftar Belanja") },
+            title = { Text("Tambah Belanja") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama Barang") }, singleLine = true)
                     OutlinedTextField(
                         value = priceText,
                         onValueChange = { priceText = it },
-                        label = { Text("Estimasi Harga (Rp)") },
+                        label = { Text("Harga (Rp)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true
                     )
-                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Tips Simpan (opsional)") }, singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = group == "monthly_dry", onClick = { group = "monthly_dry" }, label = { Text("Bulanan") })
                         FilterChip(selected = group == "weekly_room_temp", onClick = { group = "weekly_room_temp" }, label = { Text("Mingguan") })
@@ -533,7 +462,7 @@ private fun ShoppingListSubTab(
                 Button(
                     enabled = name.isNotBlank(),
                     onClick = {
-                        viewModel.addShoppingItem(name.trim(), group, priceText.toIntOrNull() ?: 0, notes.trim())
+                        viewModel.addShoppingItem(name.trim(), group, priceText.toIntOrNull() ?: 0, "")
                         showAddDialog = false
                     }
                 ) { Text("Tambah") }

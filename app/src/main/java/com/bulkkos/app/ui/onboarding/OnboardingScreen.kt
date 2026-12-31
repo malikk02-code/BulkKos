@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.bulkkos.app.alarm.PermissionHelper
 import com.bulkkos.app.data.local.entity.UserProfileEntity
 import com.bulkkos.app.domain.CalorieCalculator
+import com.bulkkos.app.ui.theme.AmberAccent
+import com.bulkkos.app.ui.theme.EmeraldPrimary
 
 @Composable
 fun OnboardingScreen(
@@ -34,6 +37,7 @@ fun OnboardingScreen(
     onComplete: (UserProfileEntity) -> Unit
 ) {
     var step by remember { mutableIntStateOf(0) }
+    var showAdvanced by remember { mutableStateOf(false) }
 
     var gender by remember { mutableStateOf(initialProfile.gender) }
     var ageText by remember { mutableStateOf(initialProfile.age.toString()) }
@@ -62,59 +66,68 @@ fun OnboardingScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Header
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.FitnessCenter,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp)
+            // Simple Progress Dots
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LinearProgressIndicator(
+                    progress = { 1f },
+                    modifier = Modifier.weight(1f).height(5.dp),
+                    color = MaterialTheme.colorScheme.primary
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "Selamat Datang di BulkKos",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (step == 0) "Langkah 1/2 — Kalkulator Target Bulking"
-                        else "Langkah 2/2 — Wizard Izin Alarm Anti-Skip",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                LinearProgressIndicator(
+                    progress = { if (step == 1) 1f else 0f },
+                    modifier = Modifier.weight(1f).height(5.dp),
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
 
-            LinearProgressIndicator(
-                progress = { if (step == 0) 0.5f else 1f },
-                modifier = Modifier.fillMaxWidth()
-            )
-
             if (step == 0) {
-                // Step 1: Profile & Auto Bulking Calculator
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = gender == "male",
-                        onClick = { gender = "male" },
-                        label = { Text("Laki-laki") }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "BulkKos",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Target harianmu sudah disiapkan otomatis. Tinggal cek & mulai!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // Big visual target summary (zero clutter)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    BigTargetTile(
+                        title = "Kalori / hari",
+                        value = "${calc.caloriesDefault}",
+                        unit = "kkal",
+                        accent = EmeraldPrimary,
+                        modifier = Modifier.weight(1f)
                     )
-                    FilterChip(
-                        selected = gender == "female",
-                        onClick = { gender = "female" },
-                        label = { Text("Perempuan") }
+                    BigTargetTile(
+                        title = "Protein / hari",
+                        value = "${calc.proteinDefault}",
+                        unit = "gram",
+                        accent = AmberAccent,
+                        modifier = Modifier.weight(1f)
                     )
                 }
 
+                // Compact essential inputs only
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
-                        value = ageText,
-                        onValueChange = { ageText = it },
-                        label = { Text("Usia (th)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        value = startWeightText,
+                        onValueChange = { startWeightText = it },
+                        label = { Text("Berat (kg)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
@@ -122,25 +135,6 @@ fun OnboardingScreen(
                         value = heightText,
                         onValueChange = { heightText = it },
                         label = { Text("Tinggi (cm)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = startWeightText,
-                        onValueChange = { startWeightText = it },
-                        label = { Text("Berat Awal (kg)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = budgetText,
-                        onValueChange = { budgetText = it },
-                        label = { Text("Budget/Hari (Rp)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true
@@ -157,124 +151,139 @@ fun OnboardingScreen(
                         singleLine = true
                     )
                     OutlinedTextField(
-                        value = targetMaxText,
-                        onValueChange = { targetMaxText = it },
-                        label = { Text("Target Max (kg)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        value = budgetText,
+                        onValueChange = { budgetText = it },
+                        label = { Text("Budget/Hari (Rp)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = wakeTime,
-                        onValueChange = { wakeTime = it },
-                        label = { Text("Jam Bangun") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = sleepTime,
-                        onValueChange = { sleepTime = it },
-                        label = { Text("Jam Tidur") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-                }
-
-                // Live Mifflin-St Jeor calculation card
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    shape = RoundedCornerShape(16.dp)
+                // Optional advanced details collapsed by default
+                TextButton(
+                    onClick = { showAdvanced = !showAdvanced },
+                    contentPadding = PaddingValues(0.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "Hasil Hitung Otomatis (Mifflin-St Jeor)",
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "BMR: ${calc.bmr} kkal  •  TDEE: ${calc.tdee} kkal",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f))
-                        Text(
-                            text = "Target Surplus Bulking: ${calc.caloriesDefault} kkal/hari (${calc.caloriesMin}–${calc.caloriesMax})",
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "Target Protein Harian: ${calc.proteinDefault}g/hari (${calc.proteinMin}–${calc.proteinMax}g)",
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "Target Air Minum: 2.500 ml • Budget Rp${CalorieCalculator.formatRupiah(budget)}/hari",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                    Text(if (showAdvanced) "Sembunyikan detail ▲" else "Ubah detail (usia, gender, jam tidur) ▼")
+                }
+
+                AnimatedVisibility(visible = showAdvanced) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = gender == "male", onClick = { gender = "male" }, label = { Text("Laki-laki") })
+                            FilterChip(selected = gender == "female", onClick = { gender = "female" }, label = { Text("Perempuan") })
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = ageText, onValueChange = { ageText = it },
+                                label = { Text("Usia") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.weight(1f), singleLine = true
+                            )
+                            OutlinedTextField(
+                                value = targetMaxText, onValueChange = { targetMaxText = it },
+                                label = { Text("Target Max (kg)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f), singleLine = true
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(value = wakeTime, onValueChange = { wakeTime = it }, label = { Text("Bangun") }, modifier = Modifier.weight(1f), singleLine = true)
+                            OutlinedTextField(value = sleepTime, onValueChange = { sleepTime = it }, label = { Text("Tidur") }, modifier = Modifier.weight(1f), singleLine = true)
+                        }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Button(
                     onClick = { step = 1 },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text("Lanjut Setup Izin Alarm Kuat", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Lanjut", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             } else {
-                // Step 2: 4 Critical Alarm Permissions Wizard
+                Text(
+                    text = "Aktifkan Pengingat",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Supaya alarm makan & latihan bunyi tepat waktu.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 AlarmPermissionDiagnosticsCard()
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(
-                        onClick = { step = 0 },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Kembali")
-                    }
-                    Button(
-                        onClick = {
-                            onComplete(
-                                initialProfile.copy(
-                                    gender = gender,
-                                    age = age,
-                                    heightCm = height,
-                                    startWeightKg = weight,
-                                    targetWeightMinKg = targetMin,
-                                    targetWeightMaxKg = targetMax,
-                                    dailyCalMin = calc.caloriesMin,
-                                    dailyCalMax = calc.caloriesMax,
-                                    dailyCalTarget = calc.caloriesDefault,
-                                    dailyProteinMin = calc.proteinMin,
-                                    dailyProteinMax = calc.proteinMax,
-                                    dailyProteinTarget = calc.proteinDefault,
-                                    dailyBudgetIdr = budget,
-                                    wakeTime = wakeTime,
-                                    sleepTime = sleepTime,
-                                    onboardingCompleted = true
-                                )
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Button(
+                    onClick = {
+                        onComplete(
+                            initialProfile.copy(
+                                gender = gender,
+                                age = age,
+                                heightCm = height,
+                                startWeightKg = weight,
+                                targetWeightMinKg = targetMin,
+                                targetWeightMaxKg = targetMax,
+                                dailyCalMin = calc.caloriesMin,
+                                dailyCalMax = calc.caloriesMax,
+                                dailyCalTarget = calc.caloriesDefault,
+                                dailyProteinMin = calc.proteinMin,
+                                dailyProteinMax = calc.proteinMax,
+                                dailyProteinTarget = calc.proteinDefault,
+                                dailyBudgetIdr = budget,
+                                wakeTime = wakeTime,
+                                sleepTime = sleepTime,
+                                onboardingCompleted = true
                             )
-                        },
-                        modifier = Modifier
-                            .weight(1.6f)
-                            .height(54.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Mulai Bulking!", fontWeight = FontWeight.Bold)
-                    }
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text("Mulai Sekarang", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
+
+                TextButton(
+                    onClick = { step = 0 },
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text("Kembali")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BigTargetTile(
+    title: String,
+    value: String,
+    unit: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(value, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = accent)
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(unit, style = MaterialTheme.typography.labelMedium, color = accent, modifier = Modifier.padding(bottom = 4.dp))
             }
         }
     }
@@ -285,6 +294,7 @@ fun AlarmPermissionDiagnosticsCard() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var status by remember { mutableStateOf(PermissionHelper.checkPermissions(context)) }
+    var showBrandTips by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -308,22 +318,10 @@ fun AlarmPermissionDiagnosticsCard() {
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = "Diagnostik 4 Izin Alarm Kuat",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Aktifkan izin di bawah agar alarm makan, latihan, dan Smart Alert 20:45 tidak diblokir HP Android.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            PermissionItemRow(
-                title = "1. Izin Notifikasi",
-                subtitle = "Menampilkan pengingat jadwal makan & latihan",
+            PermissionRowCompact(
+                title = "Notifikasi",
                 granted = status.postNotificationsGranted,
                 onFix = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -333,47 +331,49 @@ fun AlarmPermissionDiagnosticsCard() {
                     }
                 }
             )
-            PermissionItemRow(
-                title = "2. Izin Alarm Akurat (Exact Alarm)",
-                subtitle = "Tepat waktu meski HP dalam Doze Mode",
+            PermissionRowCompact(
+                title = "Alarm Akurat",
                 granted = status.exactAlarmGranted,
                 onFix = { PermissionHelper.openExactAlarmSettings(context) }
             )
-            PermissionItemRow(
-                title = "3. Izin Layar Penuh saat Terkunci",
-                subtitle = "Menyalakan layar otomatis saat mode Anti-Skip",
+            PermissionRowCompact(
+                title = "Alarm Layar Penuh",
                 granted = status.fullScreenIntentGranted,
                 onFix = { PermissionHelper.openFullScreenIntentSettings(context) }
             )
-            PermissionItemRow(
-                title = "4. Matikan Hemat Baterai (Unrestricted)",
-                subtitle = "Mencegah sistem mematikan alarm di latar belakang",
+            PermissionRowCompact(
+                title = "Bebas Hemat Baterai",
                 granted = status.ignoringBatteryOptimizations,
                 onFix = { PermissionHelper.openBatteryOptimizationSettings(context) }
             )
 
-            HorizontalDivider()
+            TextButton(
+                onClick = { showBrandTips = !showBrandTips },
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                Text(
+                    text = if (showBrandTips) "Tutup panduan Xiaomi / Oppo / Vivo ▲"
+                    else "Pakai HP Xiaomi / Oppo / Vivo? ▼",
+                    fontSize = 12.sp
+                )
+            }
 
-            Text(
-                text = "Tips Khusus Xiaomi / MIUI / HyperOS / Oppo / Vivo / Realme:",
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.labelLarge
-            )
-            Text(
-                text = "• Buka Info Aplikasi BulkKos → aktifkan 'Mulai Otomatis (Autostart)'.\n" +
-                    "• Setel Penghemat Baterai ke 'Tidak ada pembatasan (No Restrictions)'.\n" +
-                    "• Aktifkan 'Tampilkan di Layar Kunci' & 'Buka jendela baru saat di latar belakang'.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            AnimatedVisibility(visible = showBrandTips) {
+                Text(
+                    text = "• Info Aplikasi BulkKos → aktifkan 'Mulai Otomatis (Autostart)'.\n" +
+                        "• Penghemat Baterai → pilih 'Tidak ada pembatasan'.\n" +
+                        "• Aktifkan 'Tampilkan di Layar Kunci'.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun PermissionItemRow(
+private fun PermissionRowCompact(
     title: String,
-    subtitle: String,
     granted: Boolean,
     onFix: () -> Unit
 ) {
@@ -382,29 +382,26 @@ private fun PermissionItemRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.Warning,
+                imageVector = if (granted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 contentDescription = null,
-                tint = if (granted) Color(0xFF10B981) else Color(0xFFF59E0B),
-                modifier = Modifier.size(22.dp)
+                tint = if (granted) EmeraldPrimary else AmberAccent,
+                modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(title, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
         }
-        Spacer(modifier = Modifier.width(8.dp))
         if (!granted) {
-            FilledTonalButton(onClick = onFix, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                Text("Atur", fontSize = 12.sp)
+            FilledTonalButton(
+                onClick = onFix,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Text("Aktifkan", fontSize = 12.sp)
             }
         } else {
-            Text("Aktif", color = Color(0xFF10B981), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text("Aktif", color = EmeraldPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
     }
 }

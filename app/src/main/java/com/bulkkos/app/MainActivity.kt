@@ -113,7 +113,8 @@ class MainActivity : ComponentActivity() {
                                     todayLogs = todayFoodLogs,
                                     todayWaterMl = todayWaterMl,
                                     dailyTotals = dailyTotals,
-                                    alarms = alarms
+                                    alarms = alarms,
+                                    onGoToWorkout = { selectedTab = 2 }
                                 )
                                 1 -> FoodsScreen(
                                     viewModel = vm,
