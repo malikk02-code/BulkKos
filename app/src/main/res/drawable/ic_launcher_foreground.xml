@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized dumbbell + flame/energy icon -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M34,42h8v24h-8zM66,42h8v24h-8z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M26,46h6v16h-6zM76,46h6v16h-6zM42,51h24v6h-24z" />
+    <path
+        android:fillColor="#FDE68A"
+        android:pathData="M54,28 L60,40 L48,40 Z" />
+</vector>
